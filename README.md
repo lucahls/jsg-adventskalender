@@ -157,6 +157,9 @@ sequenceDiagram
 - **Reliability.** Requests that fail with a temporary error (network problem, HTTP 429 or 5xx) are retried after
   10 s, 60 s, and 5 min; other errors are reported right away. A mail that cannot be sent is retried at the next
   check. The config is reloaded before every run; an invalid config is reported and the previous one stays in use.
+- **Error mails.** Problems with a day (missing, unreachable, unexpected layout) are mailed once per day and year.
+  Crashed runs and invalid configs are mailed when they first occur and then at most once every 24 h while they
+  persist; once fixed, a recurrence is mailed right away. Mails never contain the config's values, so no secrets.
 - **Politeness.** Requests are sent one at a time, 2 s apart, with a descriptive User-Agent. The site's
   "Gewinnabfrage" form endpoint is never used.
 
