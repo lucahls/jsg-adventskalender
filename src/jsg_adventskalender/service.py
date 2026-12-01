@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 
 import httpx
 
-from jsg_adventskalender.config import Settings
+from jsg_adventskalender.config import Settings, describe_error
 from jsg_adventskalender.mail import Mailer, error_mail, season_mail, win_mail
 from jsg_adventskalender.models import State
 from jsg_adventskalender.scraper import FetchError, ParseError, day_url, fetch, make_client, parse_day
@@ -160,9 +160,12 @@ def next_run(now: datetime, settings: Settings) -> datetime:
     return min(c for c in candidates if c > now)
 
 
-def serve() -> None:
-    """Run forever: check once at startup, then at every configured check time."""
-    settings = Settings()  # fail loudly on startup if the config is broken
+def serve(settings: Settings) -> None:
+    """Run forever: check once at startup, then at every configured check time.
+
+    Args:
+        settings: The initial configuration; it is reloaded before every later check.
+    """
     last_error: str | None = None
 
     def report(error: str, details: str) -> None:
@@ -182,7 +185,7 @@ def serve() -> None:
             last_error = None
         except Exception as e:
             log.exception("Check run failed")
-            report("Prüflauf fehlgeschlagen", f"{type(e).__name__}: {e}")
+            report("Prüflauf fehlgeschlagen", describe_error(e))
 
         wake = next_run(datetime.now(), settings)
         log.info("Next check at %s", wake.isoformat(timespec="minutes"))
@@ -192,5 +195,8 @@ def serve() -> None:
         try:
             settings = Settings()  # pick up config changes without a restart
         except Exception as e:
-            log.error("Invalid config, keeping the previous one: %s", e)
-            report("Konfiguration ungültig", f"Die vorherige Konfiguration wird weiter verwendet.\n\n{e}")
+            details = describe_error(e)
+            log.error("Invalid config, keeping the previous one:\n%s", details)
+            report(
+                "Konfiguration ungültig", f"Die vorherige Konfiguration wird weiter verwendet.\n\n{details}"
+            )

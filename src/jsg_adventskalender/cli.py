@@ -1,10 +1,13 @@
 import logging
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 import click
 
 # The service modules (pydantic, httpx) are imported inside the commands,
 # so `--help` and `--version` start fast.
+if TYPE_CHECKING:
+    from jsg_adventskalender.config import Settings
 
 
 @click.group()
@@ -15,12 +18,22 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
+def load_settings() -> "Settings":
+    """Load the config, reporting errors without input values (they may contain secrets)."""
+    from jsg_adventskalender.config import Settings, describe_error
+
+    try:
+        return Settings()
+    except Exception as e:
+        raise click.ClickException(f"Invalid config:\n{describe_error(e)}") from None
+
+
 @main.command()
 def serve() -> None:
     """Run as a long-running service (used by systemd)."""
     from jsg_adventskalender.service import serve
 
-    serve()
+    serve(load_settings())
 
 
 @main.command()
@@ -34,7 +47,6 @@ def serve() -> None:
 )
 def check(dry_run: bool, today: datetime | None) -> None:
     """Run a single check now."""
-    from jsg_adventskalender.config import Settings
     from jsg_adventskalender.service import check_once
 
-    check_once(Settings(), today.date() if today else date.today(), dry_run=dry_run)
+    check_once(load_settings(), today.date() if today else date.today(), dry_run=dry_run)

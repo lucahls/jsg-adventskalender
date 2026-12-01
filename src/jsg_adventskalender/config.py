@@ -3,7 +3,7 @@ from datetime import time
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic import BaseModel, Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -86,3 +86,13 @@ class Settings(BaseSettings):
             dotenv_settings,
             TomlConfigSettingsSource(settings_cls, toml_file=toml_file),
         )
+
+
+def describe_error(error: Exception) -> str:
+    """Describe an error for logs and mails, without the offending input values.
+
+    Pydantic's own message includes the input, e.g. the whole `smtp` section with the password.
+    """
+    if isinstance(error, ValidationError):
+        return "\n".join(f"{'.'.join(map(str, e['loc'])) or 'config'}: {e['msg']}" for e in error.errors())
+    return f"{type(error).__name__}: {error}"
