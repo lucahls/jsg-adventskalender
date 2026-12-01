@@ -8,17 +8,45 @@ Type=simple
 ExecStart=/opt/jsg-adventskalender/.venv/bin/jsg-adventskalender serve
 Environment=JSG_CONFIG=/etc/jsg-adventskalender/config.toml
 Environment=JSG_STATE_DIR=/var/lib/jsg-adventskalender
+# Read by systemd as root before dropping privileges, so the file itself stays root-only.
 EnvironmentFile=/etc/jsg-adventskalender/smtp.env
 Environment=PYTHONUNBUFFERED=1
 Restart=on-failure
 RestartSec=5min
 
-DynamicUser=yes
+# Dedicated system user (see README). The code and config are read-only for it;
+# the only writable path is its own state directory.
+User=jsg-adventskalender
+Group=jsg-adventskalender
 StateDirectory=jsg-adventskalender
+StateDirectoryMode=0700
+UMask=0077
+
+# Sandboxing, check with `systemd-analyze security jsg-adventskalender`.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
 
 [Install]
 WantedBy=multi-user.target

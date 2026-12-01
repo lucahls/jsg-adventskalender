@@ -20,29 +20,35 @@ daily winner tables by hand.
 
 The service is meant for a small, always-on Debian host. All commands below are run as root.
 
-**1. Install uv and the service**
+**1. Create the service user, install uv and the service**
+
+The service runs as its own system user without a shell or home directory. The code is owned by root, so the
+service cannot modify it.
 
 ```sh
+useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin jsg-adventskalender
+
 curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 
 git clone <repo-url> /opt/jsg-adventskalender
 cd /opt/jsg-adventskalender
 git checkout v1.0.0   # pick the latest release tag
-UV_PYTHON_INSTALL_DIR=/opt/jsg-adventskalender/.python uv sync --no-dev --frozen
+UV_PYTHON_INSTALL_DIR=/opt/jsg-adventskalender/.python uv sync --no-dev --frozen --no-editable
+chown -R root:jsg-adventskalender /opt/jsg-adventskalender && chmod -R g-w,o-rwx /opt/jsg-adventskalender
 ```
 
 **2. Configure it**
 
 ```sh
-install -d /etc/jsg-adventskalender
-install -m 644 config.example.toml /etc/jsg-adventskalender/config.toml
-install -m 600 .env.example /etc/jsg-adventskalender/smtp.env
+install -d -m 750 -o root -g jsg-adventskalender /etc/jsg-adventskalender
+install -m 640 -o root -g jsg-adventskalender config.example.toml /etc/jsg-adventskalender/config.toml
+install -m 600 -o root -g root .env.example /etc/jsg-adventskalender/smtp.env
 ```
 
 Then edit both files:
 
 - `config.toml` holds the year, your ticket numbers, the recipients, and the admin address.
-  It must be readable by the service.
+  The service can read it, but not change it; other users can't read it at all.
 - `smtp.env` holds the mail server credentials. Only root can read it; systemd passes it to the service.
 
 ```toml
@@ -61,23 +67,39 @@ owner = "Oma"
 notify = ["oma@example.com", "me@example.com"]
 ```
 
+| Path                                   | Owner                    | Mode  | Service access     |
+| -------------------------------------- | ------------------------ | ----- | ------------------ |
+| `/opt/jsg-adventskalender/`            | root:jsg-adventskalender | `750` | read               |
+| `/etc/jsg-adventskalender/config.toml` | root:jsg-adventskalender | `640` | read               |
+| `/etc/jsg-adventskalender/smtp.env`    | root:root                | `600` | none (via systemd) |
+| `/var/lib/jsg-adventskalender/`        | jsg-adventskalender      | `700` | read/write (state) |
+
+The state directory is created by systemd (`StateDirectory=`). The unit also sandboxes the process
+(read-only file system, no capabilities, restricted system calls); see `systemd-analyze security jsg-adventskalender`.
+
 **3. Try it, then start the service**
 
 ```sh
-(set -a && . /etc/jsg-adventskalender/smtp.env && \
-  JSG_CONFIG=/etc/jsg-adventskalender/config.toml .venv/bin/jsg-adventskalender check)
-# always a dry run: prints mails instead of sending them and saves nothing
-
 cp deploy/jsg-adventskalender.service /etc/systemd/system/
 systemctl daemon-reload
+
+# Single check as the service user, with the service's config, credentials and state.
+# `check` is always a dry run: it prints mails instead of sending them and saves nothing.
+systemd-run --pty --wait --collect --property=User=jsg-adventskalender \
+  --property=EnvironmentFile=/etc/jsg-adventskalender/smtp.env \
+  --setenv=JSG_CONFIG=/etc/jsg-adventskalender/config.toml \
+  --setenv=JSG_STATE_DIR=/var/lib/jsg-adventskalender \
+  /opt/jsg-adventskalender/.venv/bin/jsg-adventskalender check
+
 systemctl enable --now jsg-adventskalender
 journalctl -u jsg-adventskalender -f
 ```
 
 Check times use the host's local time zone (`timedatectl set-timezone Europe/Berlin`).
 
-**Updating:** `git fetch --tags && git checkout <new-tag> && uv sync --no-dev --frozen`, then
-`systemctl restart jsg-adventskalender`. Config changes need no restart; they are picked up on the next check.
+**Updating:** `git fetch --tags && git checkout <new-tag> && uv sync --no-dev --frozen --no-editable`, repeat the
+`chown`/`chmod` from step 1, then `systemctl restart jsg-adventskalender`. Config changes need no restart; they are
+picked up on the next check.
 
 ## How it works
 
