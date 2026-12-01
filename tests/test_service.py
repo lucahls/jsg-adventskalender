@@ -128,3 +128,26 @@ def test_next_run(tmp_path: Path) -> None:
     assert settings.check_times == [time(12), time(20)]
     assert next_run(datetime(2026, 12, 1, 13, 0), settings) == datetime(2026, 12, 1, 20, 0)
     assert next_run(datetime(2026, 12, 1, 21, 0), settings) == datetime(2026, 12, 2, 12, 0)
+
+
+class FailingMailer(FakeMailer):
+    """Fails to send to the admin, delivers everything else."""
+
+    def send(self, to: list[str], subject: str, body: str) -> None:
+        if to == ["admin@example.com"]:
+            raise OSError("SMTP down")
+        super().send(to, subject, body)
+
+
+def test_failing_season_mail_does_not_block_checks(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path, [Ticket(number=3090, owner="Luca", notify=["luca@example.com"])])
+    site = Site({1: DAY1})
+
+    checker = run(settings, site, date(2026, 12, 1), FailingMailer())
+    assert not checker.state.season_mail_sent
+    assert 3090 in checker.state.notified  # win mail still sent
+
+    mailer = FakeMailer()
+    run(settings, site, date(2026, 12, 1), mailer)
+    # season mail retried, no duplicate win mail
+    assert [to for to, _, _ in mailer.sent] == [["admin@example.com"]]

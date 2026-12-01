@@ -67,9 +67,13 @@ class Checker:
             return
 
         if not self.state.season_mail_sent:
-            self.mailer.send([self.settings.admin_email], *season_mail(self.settings, self.today.year))
-            self.state.season_mail_sent = True
-            self.save()
+            try:
+                self.mailer.send([self.settings.admin_email], *season_mail(self.settings, self.today.year))
+            except Exception:
+                log.exception("Could not send season mail, retrying next run")
+            else:
+                self.state.season_mail_sent = True
+                self.save()
 
         if self.settings.year != self.today.year:
             log.warning("Config is for %s, not %s: skipping checks", self.settings.year, self.today.year)
