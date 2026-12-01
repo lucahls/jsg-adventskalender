@@ -1,0 +1,88 @@
+import os
+from datetime import time
+from pathlib import Path
+from typing import Literal, Self
+
+from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    TomlConfigSettingsSource,
+)
+
+CONFIG_ENV_VAR = "JSG_CONFIG"
+DEFAULT_CONFIG_PATH = Path("config.toml")
+
+
+class Ticket(BaseModel):
+    """A ticket number to watch and who to notify when it wins."""
+
+    number: int = Field(ge=1, le=9999)
+    owner: str
+    """Name used in the greeting of the win mail."""
+    notify: list[str] = Field(min_length=1)
+    """Email addresses to notify."""
+
+
+class SmtpSettings(BaseModel):
+    """Connection details of the outgoing mail server."""
+
+    host: str
+    port: int = 587
+    security: Literal["starttls", "ssl"] = "starttls"
+    """`starttls` (usually port 587) or implicit TLS via `ssl` (usually port 465)."""
+    username: str
+    password: SecretStr
+    sender: str
+
+
+class Settings(BaseSettings):
+    """Loaded from the TOML file at $JSG_CONFIG, overridable via JSG_* env vars / .env."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="JSG_",
+        env_nested_delimiter="__",
+        env_file=".env",
+        extra="ignore",
+    )
+
+    year: int
+    """Year the configured ticket numbers belong to. Tickets are only checked in that year."""
+    admin_email: str
+    """Receives yearly reminders and problem reports."""
+    tickets: list[Ticket] = []
+    check_times: list[time] = [time(12, 0), time(20, 0)]
+    """Local times of day at which the service runs a check."""
+    base_url: str = "https://www.jsg-nv.de/foerderverein/adventskalender"
+    state_dir: Path = Path("state")
+    request_delay: float = 2.0
+    """Seconds to wait between two requests to the website."""
+    smtp: SmtpSettings
+
+    @model_validator(mode="after")
+    def _unique_numbers(self) -> Self:
+        """Reject configs that list the same ticket number twice."""
+        numbers = [t.number for t in self.tickets]
+        duplicates = sorted({n for n in numbers if numbers.count(n) > 1})
+        if duplicates:
+            raise ValueError(f"duplicate ticket numbers: {duplicates}")
+        return self
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Add the TOML file as the lowest-priority source, below env vars and `.env`."""
+        toml_file = Path(os.environ.get(CONFIG_ENV_VAR, DEFAULT_CONFIG_PATH))
+        return (
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            TomlConfigSettingsSource(settings_cls, toml_file=toml_file),
+        )

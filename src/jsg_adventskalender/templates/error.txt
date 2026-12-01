@@ -1,0 +1,9 @@
+Subject: ⚠️ JSG-Adventskalender: $error
+
+Beim Prüfen des JSG-Adventskalenders ist ein Problem aufgetreten:
+
+  $error
+
+$details
+
+Weitere Details im Log: journalctl -u jsg-adventskalender

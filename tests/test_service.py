@@ -1,0 +1,130 @@
+from datetime import date, datetime, time
+from pathlib import Path
+
+import httpx
+import pytest
+
+from jsg_adventskalender import scraper
+from jsg_adventskalender.config import Settings, SmtpSettings, Ticket
+from jsg_adventskalender.mail import Mailer
+from jsg_adventskalender.service import Checker, next_run
+
+DAY1 = (Path(__file__).parent / "fixtures" / "day1.html").read_text(encoding="utf-8")
+
+
+class FakeMailer(Mailer):
+    def __init__(self) -> None:
+        self.sent: list[tuple[list[str], str, str]] = []
+
+    def send(self, to: list[str], subject: str, body: str) -> None:
+        self.sent.append((to, subject, body))
+
+
+def make_settings(tmp_path: Path, tickets: list[Ticket], year: int = 2026) -> Settings:
+    return Settings(
+        year=year,
+        admin_email="admin@example.com",
+        tickets=tickets,
+        state_dir=tmp_path,
+        request_delay=0,
+        smtp=SmtpSettings(host="localhost", username="u", password="p", sender="s@example.com"),
+    )
+
+
+class Site:
+    """Fake website: serves the given days, 404 for everything else, records requests."""
+
+    def __init__(self, pages: dict[int, str]) -> None:
+        self.pages = pages
+        self.requests: list[str] = []
+
+    def client(self) -> httpx.Client:
+        def handler(request: httpx.Request) -> httpx.Response:
+            self.requests.append(request.url.path)
+            day = int(request.url.path.rsplit("/", 1)[1].removesuffix(".html"))
+            if day in self.pages:
+                return httpx.Response(200, text=self.pages[day])
+            return httpx.Response(404)
+
+        return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def run(settings: Settings, site: Site, today: date, mailer: FakeMailer) -> Checker:
+    checker = Checker(settings, today, site.client(), mailer)
+    checker.run()
+    return checker
+
+
+@pytest.fixture(autouse=True)
+def no_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(scraper, "RETRY_DELAYS", (0,))
+
+
+def test_win_is_notified_once_and_days_are_cached(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path, [Ticket(number=3090, owner="Max", notify=["max@example.com"])])
+    site = Site({1: DAY1})
+    mailer = FakeMailer()
+
+    run(settings, site, date(2026, 12, 1), mailer)
+    to, subject, body = mailer.sent[-1]
+    assert to == ["max@example.com"]
+    assert "3090" in subject
+    assert "1 Powerbank" in body and "Averdunkshof" in body  # own prize and other prizes of the day
+    assert mailer.sent[0][0] == ["admin@example.com"]  # season start mail
+    assert len(mailer.sent) == 2
+
+    run(settings, site, date(2026, 12, 1), mailer)
+    assert len(mailer.sent) == 2  # no duplicate notification
+    assert site.requests.count("/foerderverein/adventskalender/2026/1.html") == 1  # cached
+
+
+def test_ticket_added_later_is_checked_against_past_days(tmp_path: Path) -> None:
+    site = Site({1: DAY1})
+    mailer = FakeMailer()
+    run(make_settings(tmp_path, []), site, date(2026, 12, 1), mailer)
+
+    settings = make_settings(tmp_path, [Ticket(number=839, owner="Oma", notify=["oma@example.com"])])
+    run(settings, site, date(2026, 12, 2), mailer)
+    assert mailer.sent[-1][0] == ["oma@example.com"]
+    assert site.requests.count("/foerderverein/adventskalender/2026/1.html") == 1
+
+
+def test_missing_past_day_alerts_admin_once(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path, [])
+    site = Site({1: DAY1})
+    mailer = FakeMailer()
+
+    run(settings, site, date(2026, 12, 2), mailer)  # day 2 is today: not yet overdue
+    assert len(mailer.sent) == 1  # only the season mail
+
+    run(settings, site, date(2026, 12, 3), mailer)
+    run(settings, site, date(2026, 12, 3), mailer)
+    alerts = [subject for _, subject, _ in mailer.sent if "Tag 2" in subject]
+    assert len(alerts) == 1
+
+
+def test_stale_config_sends_reminder_and_skips_checks(tmp_path: Path) -> None:
+    settings = make_settings(
+        tmp_path, [Ticket(number=3090, owner="Max", notify=["max@example.com"])], year=2025
+    )
+    site = Site({1: DAY1})
+    mailer = FakeMailer()
+
+    run(settings, site, date(2026, 12, 1), mailer)
+    assert len(mailer.sent) == 1
+    assert "Konfiguration aktualisieren" in mailer.sent[0][1]
+    assert site.requests == []
+
+
+def test_outside_december_does_nothing(tmp_path: Path) -> None:
+    site = Site({1: DAY1})
+    mailer = FakeMailer()
+    run(make_settings(tmp_path, []), site, date(2026, 11, 30), mailer)
+    assert mailer.sent == [] and site.requests == []
+
+
+def test_next_run(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path, [])
+    assert settings.check_times == [time(12), time(20)]
+    assert next_run(datetime(2026, 12, 1, 13, 0), settings) == datetime(2026, 12, 1, 20, 0)
+    assert next_run(datetime(2026, 12, 1, 21, 0), settings) == datetime(2026, 12, 2, 12, 0)

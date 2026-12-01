@@ -1,0 +1,25 @@
+# Year the ticket numbers below belong to. In a new December, nothing is checked
+# until this matches the current year (you'll get a reminder mail on Dec 1).
+year = 2026
+
+# Gets the yearly reminder and problem reports.
+admin_email = "admin@example.com"
+
+# Local times (host time zone) at which the service checks the website.
+check_times = ["12:00", "20:00"]
+
+# State (cached day results, sent notifications), one JSON file per year.
+# The systemd unit overrides this via JSG_STATE_DIR.
+state_dir = "state"
+
+[[tickets]]
+number = 2564
+owner = "Max"
+notify = ["me@example.com"]
+
+[[tickets]]
+number = 1610
+owner = "Oma"
+notify = ["oma@example.com", "me@example.com"]
+
+# SMTP credentials are best kept out of this file, see .env.example.

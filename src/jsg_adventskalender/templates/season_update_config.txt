@@ -1,0 +1,8 @@
+Subject: 🎄 JSG-Adventskalender $year: Konfiguration aktualisieren
+
+Der JSG-Adventskalender $year hat begonnen, die Konfiguration enthält aber
+noch die Lose von $config_year.
+
+Bitte die Losnummern und Empfänger für $year eintragen und `year = $year` setzen.
+Bis dahin wird nichts geprüft. Die Änderung wird beim nächsten Prüflauf
+automatisch übernommen, inklusive Nachprüfung aller bereits veröffentlichten Tage.

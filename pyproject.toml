@@ -1,0 +1,44 @@
+[project]
+name = "jsg-adventskalender"
+dynamic = ["version"]
+description = "Checks the JSG advent calendar for winning ticket numbers and sends email notifications."
+readme = "README.md"
+authors = [
+    { name = "lucahls", email = "luca.hessels@proton.me" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "click>=8.5.1",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
+    "selectolax>=1.0.2",
+]
+
+[project.scripts]
+jsg-adventskalender = "jsg_adventskalender.cli:main"
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.uv]
+# Rebuild the project (and thus its version) when the commit or tags change.
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+
+[dependency-groups]
+dev = [
+    "prek>=0.6.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=1.0.0",
+]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]

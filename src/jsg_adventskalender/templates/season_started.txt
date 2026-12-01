@@ -1,0 +1,8 @@
+Subject: 🎄 JSG-Adventskalender $year: Überwachung gestartet
+
+Der JSG-Adventskalender $year hat begonnen. Folgende Lose werden geprüft:
+
+$tickets
+
+Neue Lose können jederzeit in der Konfiguration ergänzt werden; bereits
+veröffentlichte Tage werden dann automatisch nachgeprüft.

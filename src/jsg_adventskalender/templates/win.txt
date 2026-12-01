@@ -1,0 +1,16 @@
+Subject: 🎄 Gewonnen! Los $number: JSG-Adventskalender, $day. Dezember
+
+Hallo $owner,
+
+dein Los $number hat beim JSG-Adventskalender am $day. Dezember gewonnen:
+
+  $prize
+  Sponsor: $sponsor
+
+Bitte zu den veröffentlichten Abholzeiten in der Schule abholen.
+
+Alle Gewinne des Tages:
+$prizes
+
+Quelle: $url
+(Alle Angaben ohne Gewähr.)

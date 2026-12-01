@@ -1,0 +1,24 @@
+[Unit]
+Description=JSG Adventskalender winner checker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/jsg-adventskalender/.venv/bin/jsg-adventskalender serve
+Environment=JSG_CONFIG=/etc/jsg-adventskalender/config.toml
+Environment=JSG_STATE_DIR=/var/lib/jsg-adventskalender
+EnvironmentFile=/etc/jsg-adventskalender/smtp.env
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=5min
+
+DynamicUser=yes
+StateDirectory=jsg-adventskalender
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
