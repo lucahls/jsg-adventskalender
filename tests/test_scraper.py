@@ -28,3 +28,12 @@ def test_parse_unexpected_row() -> None:
     </table></div>"""
     with pytest.raises(ParseError):
         parse_day(html)
+
+
+def test_parse_non_ascii_digits_is_a_parse_error() -> None:
+    html = """<div class="gewinne"><table>
+    <tr><td>Los-Nr.</td><td>Gewinn</td><td>Sponsor</td></tr>
+    <tr><td>12²</td><td>Preis</td><td>Sponsor</td></tr>
+    </table></div>"""
+    with pytest.raises(ParseError):
+        parse_day(html)

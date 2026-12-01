@@ -65,9 +65,9 @@ def parse_day(html: str) -> list[Prize]:
         cells = [cell.text(strip=True) for cell in row.css("td")]
         if not any(cells):
             continue
-        if index == 0 and not cells[0].isdigit():
+        if index == 0 and not cells[0].isdecimal():
             continue  # header row
-        if len(cells) != 3 or not cells[0].isdigit():
+        if len(cells) != 3 or not cells[0].isdecimal():
             raise ParseError(f"unexpected table row: {cells}")
         prizes.append(Prize(number=int(cells[0]), prize=cells[1], sponsor=cells[2]))
     if not prizes:
