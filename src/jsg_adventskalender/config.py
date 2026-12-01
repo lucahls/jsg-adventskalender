@@ -3,7 +3,7 @@ from datetime import time
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic import BaseModel, Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -38,12 +38,15 @@ class SmtpSettings(BaseModel):
 
 
 class Settings(BaseSettings):
-    """Loaded from the TOML file at $JSG_CONFIG, overridable via JSG_* env vars / .env."""
+    """Loaded from the TOML file at $JSG_CONFIG, overridable via JSG_* environment variables.
+
+    No `.env` file is read implicitly: under systemd the variables come from `EnvironmentFile=`,
+    in development from `uv run --env-file .env`.
+    """
 
     model_config = SettingsConfigDict(
         env_prefix="JSG_",
         env_nested_delimiter="__",
-        env_file=".env",
         extra="ignore",
     )
 
@@ -52,7 +55,7 @@ class Settings(BaseSettings):
     admin_email: str
     """Receives yearly reminders and problem reports."""
     tickets: list[Ticket] = []
-    check_times: list[time] = [time(12, 0), time(20, 0)]
+    check_times: list[time] = Field(default=[time(12, 0), time(20, 0)], min_length=1)
     """Local times of day at which the service runs a check."""
     base_url: str = "https://www.jsg-nv.de/foerderverein/adventskalender"
     state_dir: Path = Path("state")
@@ -78,11 +81,36 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Add the TOML file as the lowest-priority source, below env vars and `.env`."""
-        toml_file = Path(os.environ.get(CONFIG_ENV_VAR, DEFAULT_CONFIG_PATH))
+        """Use init arguments, then env vars, then the TOML file; no `.env` or secrets directory."""
         return (
             init_settings,
             env_settings,
-            dotenv_settings,
-            TomlConfigSettingsSource(settings_cls, toml_file=toml_file),
+            TomlConfigSettingsSource(settings_cls, toml_file=config_path()),
         )
+
+    @classmethod
+    def load(cls) -> Self:
+        """Load the settings, failing clearly if the config file does not exist.
+
+        Without this check, a missing file is silently treated as empty, which only shows up
+        as confusing "Field required" errors.
+        """
+        path = config_path()
+        if not path.is_file():
+            raise FileNotFoundError(f"config file {path.absolute()} not found (set ${CONFIG_ENV_VAR})")
+        return cls()
+
+
+def config_path() -> Path:
+    """Path of the TOML config file: $JSG_CONFIG, or `config.toml` in the working directory."""
+    return Path(os.environ.get(CONFIG_ENV_VAR, DEFAULT_CONFIG_PATH))
+
+
+def describe_error(error: Exception) -> str:
+    """Describe an error for logs and mails, without the offending input values.
+
+    Pydantic's own message includes the input, e.g. the whole `smtp` section with the password.
+    """
+    if isinstance(error, ValidationError):
+        return "\n".join(f"{'.'.join(map(str, e['loc'])) or 'config'}: {e['msg']}" for e in error.errors())
+    return f"{type(error).__name__}: {error}"

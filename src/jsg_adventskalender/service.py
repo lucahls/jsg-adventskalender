@@ -1,10 +1,11 @@
 import logging
 import time
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
 import httpx
 
-from jsg_adventskalender.config import Settings
+from jsg_adventskalender.config import Settings, SmtpSettings, describe_error
 from jsg_adventskalender.mail import Mailer, error_mail, season_mail, win_mail
 from jsg_adventskalender.models import State
 from jsg_adventskalender.scraper import FetchError, ParseError, day_url, fetch, make_client, parse_day
@@ -14,6 +15,10 @@ log = logging.getLogger(__name__)
 LAST_DAY = 24
 MAX_SLEEP = 3600.0
 """Sleep in chunks so clock changes (DST, NTP) are picked up."""
+REPORT_COOLDOWN = timedelta(hours=24)
+"""Minimum time between two mails about the same ongoing error."""
+CHECK_FAILED = "Prüflauf fehlgeschlagen"
+CONFIG_INVALID = "Konfiguration ungültig"
 
 
 class Checker:
@@ -67,9 +72,13 @@ class Checker:
             return
 
         if not self.state.season_mail_sent:
-            self.mailer.send([self.settings.admin_email], *season_mail(self.settings, self.today.year))
-            self.state.season_mail_sent = True
-            self.save()
+            try:
+                self.mailer.send([self.settings.admin_email], *season_mail(self.settings, self.today.year))
+            except Exception:
+                log.exception("Could not send season mail, retrying next run")
+            else:
+                self.state.season_mail_sent = True
+                self.save()
 
         if self.settings.year != self.today.year:
             log.warning("Config is for %s, not %s: skipping checks", self.settings.year, self.today.year)
@@ -160,29 +169,70 @@ def next_run(now: datetime, settings: Settings) -> datetime:
     return min(c for c in candidates if c > now)
 
 
-def serve() -> None:
-    """Run forever: check once at startup, then at every configured check time."""
-    settings = Settings()  # fail loudly on startup if the config is broken
-    last_error: str | None = None
+class ErrorReporter:
+    """Mails errors of the service loop to the admin, without flooding them.
 
-    def report(error: str, details: str) -> None:
-        """Mail an error to the admin, unless it is the same as the last one."""
-        nonlocal last_error
-        if details == last_error:  # don't repeat the same report every run
+    An error is identified by its title and exception type, not its full text (which may contain changing
+    details). While it persists, it is mailed at most once per `REPORT_COOLDOWN`; once it is resolved,
+    it is mailed right away if it happens again.
+
+    Args:
+        mailer_factory: Creates the mailer from the SMTP settings current at the time of the report.
+        clock: Returns the current time.
+    """
+
+    def __init__(
+        self,
+        mailer_factory: Callable[[SmtpSettings], Mailer] = Mailer,
+        clock: Callable[[], datetime] = datetime.now,
+    ) -> None:
+        self.mailer_factory = mailer_factory
+        self.clock = clock
+        self.last_sent: dict[tuple[str, str], datetime] = {}
+
+    def report(self, settings: Settings, error: str, exc: Exception, intro: str = "") -> None:
+        """Mail `exc` to the admin, unless the same kind of error was mailed recently.
+
+        Args:
+            settings: Mail server and admin address to use.
+            error: Short description, also used in the subject and to identify the error.
+            exc: The exception; described without input values, which may contain secrets.
+            intro: Text placed before the error description.
+        """
+        key = (error, type(exc).__name__)
+        now = self.clock()
+        sent = self.last_sent.get(key)
+        if sent is not None and now - sent < REPORT_COOLDOWN:
+            log.info("Already reported %r at %s, not mailing it again yet", error, sent)
             return
-        last_error = details
         try:
-            Mailer(settings.smtp).send([settings.admin_email], *error_mail(error, details))
+            mailer = self.mailer_factory(settings.smtp)
+            mailer.send([settings.admin_email], *error_mail(error, intro + describe_error(exc)))
         except Exception:
             log.exception("Could not send error mail")
+            return
+        self.last_sent[key] = now
 
+    def resolved(self, error: str) -> None:
+        """Forget the reports of `error`, so it is mailed right away if it happens again."""
+        self.last_sent = {key: sent for key, sent in self.last_sent.items() if key[0] != error}
+
+
+def serve(settings: Settings) -> None:
+    """Run forever: check once at startup, then at every configured check time.
+
+    Args:
+        settings: The initial configuration; it is reloaded before every later check.
+    """
+    reporter = ErrorReporter()
     while True:
         try:
             check_once(settings, date.today())
-            last_error = None
         except Exception as e:
             log.exception("Check run failed")
-            report("Prüflauf fehlgeschlagen", f"{type(e).__name__}: {e}")
+            reporter.report(settings, CHECK_FAILED, e)
+        else:
+            reporter.resolved(CHECK_FAILED)
 
         wake = next_run(datetime.now(), settings)
         log.info("Next check at %s", wake.isoformat(timespec="minutes"))
@@ -190,7 +240,10 @@ def serve() -> None:
             time.sleep(min(remaining, MAX_SLEEP))
 
         try:
-            settings = Settings()  # pick up config changes without a restart
+            settings = Settings.load()  # pick up config changes without a restart
         except Exception as e:
-            log.error("Invalid config, keeping the previous one: %s", e)
-            report("Konfiguration ungültig", f"Die vorherige Konfiguration wird weiter verwendet.\n\n{e}")
+            log.error("Invalid config, keeping the previous one:\n%s", describe_error(e))
+            intro = "Die vorherige Konfiguration wird weiter verwendet.\n\n"
+            reporter.report(settings, CONFIG_INVALID, e, intro)
+        else:
+            reporter.resolved(CONFIG_INVALID)

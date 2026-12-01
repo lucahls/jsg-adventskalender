@@ -3,7 +3,7 @@ import time
 from importlib.metadata import version
 
 import httpx
-from selectolax.lexbor import LexborHTMLParser
+from bs4 import BeautifulSoup
 
 from jsg_adventskalender.models import Prize
 
@@ -13,7 +13,9 @@ USER_AGENT = (
     f"jsg-adventskalender-checker/{version('jsg-adventskalender')} (private, checks once or twice a day)"
 )
 RETRY_DELAYS = (10, 60, 300)
-"""Seconds to wait before each retry of a failed request."""
+"""Seconds to wait before each retry of a request that failed with a transient error."""
+RETRY_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+"""HTTP status codes worth retrying: rate limiting and temporary server problems."""
 
 
 class FetchError(Exception):
@@ -37,9 +39,11 @@ def day_url(base_url: str, year: int, day: int) -> str:
 def fetch(client: httpx.Client, url: str) -> str | None:
     """Return the page HTML, or None if it is not published yet (404).
 
-    Other errors are retried after each delay in `RETRY_DELAYS`, then raised as `FetchError`.
+    Transient errors (network problems, 429, 5xx) are retried after each delay in `RETRY_DELAYS`.
+    Other errors, or a transient one that persists, are raised as `FetchError`.
     """
-    for delay in (*RETRY_DELAYS, None):
+    delays = iter(RETRY_DELAYS)
+    while True:
         try:
             response = client.get(url)
             if response.status_code == httpx.codes.NOT_FOUND:
@@ -47,11 +51,18 @@ def fetch(client: httpx.Client, url: str) -> str | None:
             response.raise_for_status()
             return response.text
         except httpx.HTTPError as e:
-            if delay is None:
+            delay = next(delays, None)
+            if delay is None or not is_transient(e):
                 raise FetchError(f"{url}: {e}") from e
             log.warning("Request to %s failed (%s), retrying in %ss", url, e, delay)
             time.sleep(delay)
-    raise AssertionError("unreachable")
+
+
+def is_transient(error: httpx.HTTPError) -> bool:
+    """Whether retrying the request later might succeed."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code in RETRY_STATUS_CODES
+    return isinstance(error, httpx.TransportError)
 
 
 def parse_day(html: str) -> list[Prize]:
@@ -59,15 +70,15 @@ def parse_day(html: str) -> list[Prize]:
 
     Raises `ParseError` on any unexpected row, so layout changes are noticed instead of skipped.
     """
-    rows = LexborHTMLParser(html).css("div.gewinne table tr")
+    rows = BeautifulSoup(html, "html.parser").select("div.gewinne table tr")
     prizes: list[Prize] = []
     for index, row in enumerate(rows):
-        cells = [cell.text(strip=True) for cell in row.css("td")]
+        cells = [cell.get_text(strip=True) for cell in row.select("td")]
         if not any(cells):
             continue
-        if index == 0 and not cells[0].isdigit():
+        if index == 0 and not cells[0].isdecimal():
             continue  # header row
-        if len(cells) != 3 or not cells[0].isdigit():
+        if len(cells) != 3 or not cells[0].isdecimal():
             raise ParseError(f"unexpected table row: {cells}")
         prizes.append(Prize(number=int(cells[0]), prize=cells[1], sponsor=cells[2]))
     if not prizes:
