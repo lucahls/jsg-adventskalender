@@ -132,9 +132,9 @@ sequenceDiagram
 - **New year, new numbers.** URLs and state follow the current year automatically. `year` in the config marks which
   year the listed tickets belong to. If it does not match the current December, you get a reminder and nothing is
   checked, so last year's numbers never produce false wins.
-- **Reliability.** Failed requests are retried after 10 s, 60 s, and 5 min. A win mail that cannot be sent is
-  retried at the next check. The config is reloaded before every run; an invalid config is reported and the
-  previous one stays in use.
+- **Reliability.** Requests that fail with a temporary error (network problem, HTTP 429 or 5xx) are retried after
+  10 s, 60 s, and 5 min; other errors are reported right away. A mail that cannot be sent is retried at the next
+  check. The config is reloaded before every run; an invalid config is reported and the previous one stays in use.
 - **Politeness.** Requests are sent one at a time, 2 s apart, with a descriptive User-Agent. The site's
   "Gewinnabfrage" form endpoint is never used.
 
