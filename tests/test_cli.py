@@ -31,3 +31,10 @@ def test_invalid_config_is_reported_without_secrets(monkeypatch: pytest.MonkeyPa
     assert result.exit_code == 1
     assert "smtp.username: Field required" in result.output
     assert "SuperSecret123" not in result.output
+
+
+def test_missing_config_file_is_reported_clearly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("JSG_CONFIG", str(tmp_path / "missing.toml"))
+    result = CliRunner().invoke(cli.main, ["check"])
+    assert result.exit_code == 1
+    assert "missing.toml not found" in result.output

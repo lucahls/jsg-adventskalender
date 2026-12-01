@@ -197,7 +197,7 @@ def serve(settings: Settings) -> None:
             time.sleep(min(remaining, MAX_SLEEP))
 
         try:
-            settings = Settings()  # pick up config changes without a restart
+            settings = Settings.load()  # pick up config changes without a restart
         except Exception as e:
             details = describe_error(e)
             log.error("Invalid config, keeping the previous one:\n%s", details)

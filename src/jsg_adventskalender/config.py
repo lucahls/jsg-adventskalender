@@ -79,13 +79,29 @@ class Settings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """Add the TOML file as the lowest-priority source, below env vars and `.env`."""
-        toml_file = Path(os.environ.get(CONFIG_ENV_VAR, DEFAULT_CONFIG_PATH))
         return (
             init_settings,
             env_settings,
             dotenv_settings,
-            TomlConfigSettingsSource(settings_cls, toml_file=toml_file),
+            TomlConfigSettingsSource(settings_cls, toml_file=config_path()),
         )
+
+    @classmethod
+    def load(cls) -> Self:
+        """Load the settings, failing clearly if the config file does not exist.
+
+        Without this check, a missing file is silently treated as empty, which only shows up
+        as confusing "Field required" errors.
+        """
+        path = config_path()
+        if not path.is_file():
+            raise FileNotFoundError(f"config file {path.absolute()} not found (set ${CONFIG_ENV_VAR})")
+        return cls()
+
+
+def config_path() -> Path:
+    """Path of the TOML config file: $JSG_CONFIG, or `config.toml` in the working directory."""
+    return Path(os.environ.get(CONFIG_ENV_VAR, DEFAULT_CONFIG_PATH))
 
 
 def describe_error(error: Exception) -> str:

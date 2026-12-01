@@ -23,7 +23,7 @@ def load_settings() -> "Settings":
     from jsg_adventskalender.config import Settings, describe_error
 
     try:
-        return Settings()
+        return Settings.load()
     except Exception as e:
         raise click.ClickException(f"Invalid config:\n{describe_error(e)}") from None
 
