@@ -3,7 +3,7 @@ import time
 from importlib.metadata import version
 
 import httpx
-from selectolax.lexbor import LexborHTMLParser
+from bs4 import BeautifulSoup
 
 from jsg_adventskalender.models import Prize
 
@@ -70,10 +70,10 @@ def parse_day(html: str) -> list[Prize]:
 
     Raises `ParseError` on any unexpected row, so layout changes are noticed instead of skipped.
     """
-    rows = LexborHTMLParser(html).css("div.gewinne table tr")
+    rows = BeautifulSoup(html, "html.parser").select("div.gewinne table tr")
     prizes: list[Prize] = []
     for index, row in enumerate(rows):
-        cells = [cell.text(strip=True) for cell in row.css("td")]
+        cells = [cell.get_text(strip=True) for cell in row.select("td")]
         if not any(cells):
             continue
         if index == 0 and not cells[0].isdecimal():
