@@ -65,8 +65,8 @@ notify = ["oma@example.com", "me@example.com"]
 
 ```sh
 (set -a && . /etc/jsg-adventskalender/smtp.env && \
-  JSG_CONFIG=/etc/jsg-adventskalender/config.toml .venv/bin/jsg-adventskalender check --dry-run)
-# prints mails instead of sending them and saves nothing
+  JSG_CONFIG=/etc/jsg-adventskalender/config.toml .venv/bin/jsg-adventskalender check)
+# always a dry run: prints mails instead of sending them and saves nothing
 
 cp deploy/jsg-adventskalender.service /etc/systemd/system/
 systemctl daemon-reload
@@ -156,14 +156,14 @@ The texts live in [`src/jsg_adventskalender/templates/`](src/jsg_adventskalender
 uv sync
 uv run prek install                                          # pre-commit hooks: ty, ruff check, ruff format
 cp config.example.toml config.toml && cp .env.example .env   # then edit both
-uv run jsg-adventskalender check --dry-run                  # print mails, don't send or save state
-uv run jsg-adventskalender check --dry-run --date 2026-12-05 # pretend it's another day
+uv run jsg-adventskalender check                             # always a dry run: print mails, don't send or save state
+uv run jsg-adventskalender check --date 2026-12-05           # pretend it's another day
 uv run pytest
 ```
 
 | Module       | Purpose                                                    |
 | ------------ | ---------------------------------------------------------- |
-| `cli.py`     | `serve` (systemd) and `check` (single run) commands        |
+| `cli.py`     | `serve` (systemd) and `check` (single dry run) commands    |
 | `service.py` | check run and service loop                                 |
 | `scraper.py` | fetching and parsing the day pages                         |
 | `mail.py`    | rendering templates and sending mail                       |

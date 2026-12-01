@@ -37,7 +37,6 @@ def serve() -> None:
 
 
 @main.command()
-@click.option("--dry-run", is_flag=True, help="Print mails instead of sending them and don't save state.")
 @click.option(
     "--date",
     "today",
@@ -45,8 +44,8 @@ def serve() -> None:
     default=None,
     help="Pretend today is YYYY-MM-DD.",
 )
-def check(dry_run: bool, today: datetime | None) -> None:
-    """Run a single check now."""
+def check(today: datetime | None) -> None:
+    """Run a single check as a dry run: print mails instead of sending them and save no state."""
     from jsg_adventskalender.service import check_once
 
-    check_once(load_settings(), today.date() if today else date.today(), dry_run=dry_run)
+    check_once(load_settings(), today.date() if today else date.today(), dry_run=True)
