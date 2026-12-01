@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from jsg_adventskalender.config import SmtpSettings, describe_error
+from jsg_adventskalender.config import Settings, SmtpSettings, describe_error
 
 
 def test_describe_error_hides_secrets() -> None:
@@ -11,3 +11,13 @@ def test_describe_error_hides_secrets() -> None:
     details = describe_error(exc_info.value)
     assert "s3cr3t" not in details  # ... ours doesn't
     assert "username: Field required" in details
+
+
+def test_check_times_must_not_be_empty() -> None:
+    with pytest.raises(ValidationError, match="check_times"):
+        Settings(
+            year=2026,
+            admin_email="admin@example.com",
+            check_times=[],
+            smtp=SmtpSettings(host="h", username="u", password="p", sender="s"),
+        )

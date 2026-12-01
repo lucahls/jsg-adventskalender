@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     admin_email: str
     """Receives yearly reminders and problem reports."""
     tickets: list[Ticket] = []
-    check_times: list[time] = [time(12, 0), time(20, 0)]
+    check_times: list[time] = Field(default=[time(12, 0), time(20, 0)], min_length=1)
     """Local times of day at which the service runs a check."""
     base_url: str = "https://www.jsg-nv.de/foerderverein/adventskalender"
     state_dir: Path = Path("state")
