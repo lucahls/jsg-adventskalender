@@ -38,12 +38,15 @@ class SmtpSettings(BaseModel):
 
 
 class Settings(BaseSettings):
-    """Loaded from the TOML file at $JSG_CONFIG, overridable via JSG_* env vars / .env."""
+    """Loaded from the TOML file at $JSG_CONFIG, overridable via JSG_* environment variables.
+
+    No `.env` file is read implicitly: under systemd the variables come from `EnvironmentFile=`,
+    in development from `uv run --env-file .env`.
+    """
 
     model_config = SettingsConfigDict(
         env_prefix="JSG_",
         env_nested_delimiter="__",
-        env_file=".env",
         extra="ignore",
     )
 
@@ -78,11 +81,10 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Add the TOML file as the lowest-priority source, below env vars and `.env`."""
+        """Use init arguments, then env vars, then the TOML file; no `.env` or secrets directory."""
         return (
             init_settings,
             env_settings,
-            dotenv_settings,
             TomlConfigSettingsSource(settings_cls, toml_file=config_path()),
         )
 

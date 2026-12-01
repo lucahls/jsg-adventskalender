@@ -179,12 +179,15 @@ The texts live in [`src/jsg_adventskalender/templates/`](src/jsg_adventskalender
 
 ```sh
 uv sync
-uv run prek install                                          # pre-commit hooks: ty, ruff check, ruff format
-cp config.example.toml config.toml && cp .env.example .env   # then edit both
-uv run jsg-adventskalender check                             # always a dry run: print mails, don't send or save state
-uv run jsg-adventskalender check --date 2026-12-05           # pretend it's another day
+uv run prek install                                                 # pre-commit hooks: ty, ruff check, ruff format
+cp config.example.toml config.toml && cp .env.example .env          # then edit both
+uv run --env-file .env jsg-adventskalender check                    # always a dry run: print mails, don't send or save state
+uv run --env-file .env jsg-adventskalender check --date 2026-12-05  # pretend it's another day
 uv run pytest
 ```
+
+The program itself never reads `.env`: `uv run --env-file .env` loads it into the environment, just like
+systemd's `EnvironmentFile=` does in production. Leave it out for `pytest`, so tests don't see your credentials.
 
 | Module       | Purpose                                                    |
 | ------------ | ---------------------------------------------------------- |
@@ -193,7 +196,7 @@ uv run pytest
 | `scraper.py` | fetching and parsing the day pages                         |
 | `mail.py`    | rendering templates and sending mail                       |
 | `models.py`  | prizes and the per-year state file                         |
-| `config.py`  | settings from TOML, environment variables, and `.env`      |
+| `config.py`  | settings from TOML and environment variables               |
 
 **Releases:** pushing a tag `vX.Y.Z` that points to a commit on `main` creates a GitHub release with notes
 generated from the merged pull requests. The package version is taken from the tag.
