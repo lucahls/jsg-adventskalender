@@ -5,6 +5,10 @@ A small service that watches the
 and sends an email as soon as one of your ticket numbers wins, so you don't have to check the
 daily winner tables by hand.
 
+> [!IMPORTANT]
+> This is an unofficial hobby project and is not affiliated with the JSG-Förderverein or the
+> Julius-Stursberg-Gymnasium.
+
 ## Features
 
 - **Watch many numbers.** Each ticket has its own owner and list of people to notify.
@@ -30,7 +34,7 @@ useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /
 
 curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 
-git clone <repo-url> /opt/jsg-adventskalender
+git clone https://github.com/lucahls/jsg-adventskalender.git /opt/jsg-adventskalender
 cd /opt/jsg-adventskalender
 git checkout v1.0.0   # pick the latest release tag
 UV_PYTHON_INSTALL_DIR=/opt/jsg-adventskalender/.python uv sync --no-dev --frozen --no-editable
@@ -53,18 +57,18 @@ Then edit both files:
 
 ```toml
 year = 2026
-admin_email = "admin@example.com"
+admin_email = "admin@mail.example"
 check_times = ["12:00", "20:00"]
 
 [[tickets]]
 number = 2564
 owner = "Max"
-notify = ["me@example.com"]
+notify = ["me@mail.example"]
 
 [[tickets]]
 number = 1610
 owner = "Oma"
-notify = ["oma@example.com", "me@example.com"]
+notify = ["oma@mail.example", "me@mail.example"]
 ```
 
 | Path                                   | Owner                    | Mode  | Service access     |
@@ -204,3 +208,7 @@ systemd's `EnvironmentFile=` does in production. Leave it out for `pytest`, so t
 
 **Releases:** pushing a tag `vX.Y.Z` that points to a commit on `main` creates a GitHub release with notes
 generated from the merged pull requests. The package version is taken from the tag.
+
+## License
+
+[MIT](LICENSE)
