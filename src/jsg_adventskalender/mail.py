@@ -2,6 +2,7 @@ import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import formataddr
 from importlib.resources import files
 from string import Template
 
@@ -9,6 +10,8 @@ from jsg_adventskalender.config import Settings, SmtpSettings, Ticket
 from jsg_adventskalender.models import Prize, Win
 
 log = logging.getLogger(__name__)
+
+SENDER_NAME = "JSG Adventskalender"
 
 
 class Mailer:
@@ -30,7 +33,7 @@ class Mailer:
             return
 
         msg = EmailMessage()
-        msg["From"] = self.smtp.sender
+        msg["From"] = formataddr((SENDER_NAME, self.smtp.sender))
         msg["To"] = ", ".join(to)
         msg["Subject"] = subject
         msg.set_content(body)
