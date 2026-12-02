@@ -1,3 +1,8 @@
+# Full reference of all settings. Only `year`, `admin_email`, the tickets and the SMTP settings
+# (see .env.example) need to be set. Commented-out settings show their default; uncomment to change.
+# Any setting can also be set via an environment variable: JSG_ plus the key in upper case,
+# e.g. JSG_STATE_DIR, JSG_SMTP__HOST.
+
 # Year the ticket numbers below belong to. In a new December, nothing is checked
 # until this matches the current year (you'll get a reminder mail on Dec 1).
 year = 2026
@@ -6,12 +11,20 @@ year = 2026
 admin_email = "admin@mail.example"
 
 # Local times (host time zone) at which the service checks the website.
-check_times = ["12:00", "20:00"]
+# check_times = ["12:00", "20:00"]
 
 # State (cached day results, sent notifications), one JSON file per year.
 # The systemd unit overrides this via JSG_STATE_DIR.
-state_dir = "state"
+# state_dir = "state"
 
+# Website of the calendar; day pages are fetched from <base_url>/<year>/<day>.html.
+# base_url = "https://www.jsg-nv.de/foerderverein/adventskalender"
+
+# Seconds to wait between two requests to the website.
+# request_delay = 2.0
+
+# One block per ticket. `number` is 1 to 9999 and may only appear once, `owner` is the name
+# used in the greeting, `notify` lists who gets the win mail and the recap.
 [[tickets]]
 number = 2564
 owner = "Max"
@@ -22,4 +35,5 @@ number = 1610
 owner = "Oma"
 notify = ["oma@mail.example", "me@mail.example"]
 
-# SMTP credentials are best kept out of this file, see .env.example.
+# SMTP settings (host, port, security, username, password, sender) could go into an [smtp]
+# section here, but credentials are best kept out of this file: see .env.example.

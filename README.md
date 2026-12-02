@@ -1,213 +1,143 @@
-# jsg-adventskalender
+<div align="center">
 
-A small service that watches the
-[JSG-Förderverein Adventskalender](https://www.jsg-nv.de/foerderverein/adventskalender/)
-and sends an email as soon as one of your ticket numbers wins, so you don't have to check the
-daily winner tables by hand.
+# 🎄 jsg-adventskalender
+
+**Get an email as soon as one of your tickets wins in the
+[JSG-Förderverein Adventskalender](https://www.jsg-nv.de/foerderverein/adventskalender/).**
+
+[![CI](https://github.com/lucahls/jsg-adventskalender/actions/workflows/ci.yml/badge.svg)](https://github.com/lucahls/jsg-adventskalender/actions/workflows/ci.yml)
+[![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+</div>
 
 > [!IMPORTANT]
-> This is an unofficial hobby project and is not affiliated with the JSG-Förderverein or the
-> Julius-Stursberg-Gymnasium.
+> Unofficial hobby project, not affiliated with the JSG-Förderverein or the Julius-Stursberg-Gymnasium.
+> No guarantee that every win is noticed: the official winner list is what counts.
 
 ## Features
 
-- **Watch many numbers.** Each ticket has its own owner and list of people to notify.
-- **Win notifications.** The mail tells you what you won, who sponsored it, and lists every prize of that day.
-- **Late additions are covered.** Add a number mid-season and it is checked against all days already published.
-- **Gentle on the website.** Every day is downloaded exactly once, about 24 requests per season.
-- **Runs for years.** Every December 1st you get a reminder to enter the new year's numbers.
-- **Tells you when something breaks.** Fetch failures, layout changes, missing days, and crashes are mailed
-  to an admin address, once per problem.
-- **Simple to run.** One systemd service, one TOML file, no database.
+- **Win mails** for any number of tickets, each with its own recipients, plus a recap after December 24th.
+- **Tickets added mid-season** are checked against all days published so far.
+- **Runs for years:** a reminder every December 1st to enter the new numbers, and a mail to the admin when
+  something breaks.
 
-## Installation
+<details>
+<summary>Example win mail</summary>
 
-The service is meant for a small, always-on Debian host. All commands below are run as root.
+```text
+Subject: 🎄 Gewonnen! Los 2564: JSG-Adventskalender, 5. Dezember
 
-**1. Create the service user, install uv and the service**
+Hallo Max,
 
-The service runs as its own system user without a shell or home directory. The code is owned by root, so the
-service cannot modify it.
+dein Los 2564 hat beim JSG-Adventskalender am 5. Dezember gewonnen:
 
-```sh
-useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin jsg-adventskalender
+  1 Gutschein 20,-€
+  Sponsor: Bäckerei Beispiel
 
-curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+Bitte zu den veröffentlichten Abholzeiten in der Schule abholen.
 
-git clone https://github.com/lucahls/jsg-adventskalender.git /opt/jsg-adventskalender
-cd /opt/jsg-adventskalender
-git checkout v1.0.0   # pick the latest release tag
-UV_PYTHON_INSTALL_DIR=/opt/jsg-adventskalender/.python uv sync --no-dev --frozen --no-editable
-chown -R root:jsg-adventskalender /opt/jsg-adventskalender && chmod -R g-w,o-rwx /opt/jsg-adventskalender
+Alle Gewinne des Tages:
+  2564  1 Gutschein 20,-€ (Bäckerei Beispiel)
+   817  1 Kinogutschein (Kino am Markt)
+  ...
+
+Quelle: https://www.jsg-nv.de/foerderverein/adventskalender/2026/5.html
+(Alle Angaben ohne Gewähr.)
 ```
 
-**2. Configure it**
+</details>
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/). To try it without sending any mail:
 
 ```sh
-install -d -m 750 -o root -g jsg-adventskalender /etc/jsg-adventskalender
-install -m 640 -o root -g jsg-adventskalender config.example.toml /etc/jsg-adventskalender/config.toml
-install -m 600 -o root -g root .env.example /etc/jsg-adventskalender/smtp.env
+git clone https://github.com/lucahls/jsg-adventskalender.git && cd jsg-adventskalender
+uv sync --no-dev
+cp config.example.toml config.toml && cp .env.example .env   # enter your tickets in config.toml
+uv run --env-file .env jsg-adventskalender check
 ```
 
-Then edit both files:
+`check` is a dry run: it prints the mails instead of sending them and saves nothing.
+Add `--date YYYY-MM-DD` to pretend it's another day.
 
-- `config.toml` holds the year, your ticket numbers, the recipients, and the admin address.
-  The service can read it, but not change it; other users can't read it at all.
-- `smtp.env` holds the mail server credentials. Only root can read it; systemd passes it to the service.
+## Configuration
 
 ```toml
-year = 2026
-admin_email = "admin@mail.example"
-check_times = ["12:00", "20:00"]
+year = 2026                         # year the tickets belong to
+admin_email = "admin@mail.example"  # gets reminders and problem reports
 
 [[tickets]]
 number = 2564
-owner = "Max"
-notify = ["me@mail.example"]
-
-[[tickets]]
-number = 1610
-owner = "Oma"
-notify = ["oma@mail.example", "me@mail.example"]
+owner = "Max"                       # used in the greeting
+notify = ["me@mail.example", "oma@mail.example"]
 ```
 
-| Path                                   | Owner                    | Mode  | Service access     |
-| -------------------------------------- | ------------------------ | ----- | ------------------ |
-| `/opt/jsg-adventskalender/`            | root:jsg-adventskalender | `750` | read               |
-| `/etc/jsg-adventskalender/config.toml` | root:jsg-adventskalender | `640` | read               |
-| `/etc/jsg-adventskalender/smtp.env`    | root:root                | `600` | none (via systemd) |
-| `/var/lib/jsg-adventskalender/`        | jsg-adventskalender      | `700` | read/write (state) |
+The SMTP account goes into `.env` (see [`.env.example`](.env.example)). All other settings, like the check
+times, are optional and documented in [`config.example.toml`](config.example.toml). Any setting can also be set as
+an environment variable, e.g. `JSG_STATE_DIR` or `JSG_SMTP__PASSWORD`.
 
-The state directory is created by systemd (`StateDirectory=`). The unit also sandboxes the process
-(read-only file system, no capabilities, restricted system calls); see `systemd-analyze security jsg-adventskalender`.
+## Running as a service
 
-**3. Try it, then start the service**
+For an always-on Linux host with systemd. The service runs as its own unprivileged, sandboxed user; the SMTP
+credentials are only readable by root and passed in by systemd. Run as root:
 
 ```sh
-cp deploy/jsg-adventskalender.service /etc/systemd/system/
-systemctl daemon-reload
+# 1. Service user, uv, and the code (owned by root, read-only for the service)
+useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin jsg-adventskalender
+curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+git clone https://github.com/lucahls/jsg-adventskalender.git /opt/jsg-adventskalender
+cd /opt/jsg-adventskalender
+git checkout <tag>   # latest release: https://github.com/lucahls/jsg-adventskalender/releases
+UV_PYTHON_INSTALL_DIR=/opt/jsg-adventskalender/.python uv sync --no-dev --frozen --no-editable
+chown -R root:jsg-adventskalender /opt/jsg-adventskalender && chmod -R g-w,o-rwx /opt/jsg-adventskalender
 
-# Single check as the service user, with the service's config, credentials and state.
-# `check` is always a dry run: it prints mails instead of sending them and saves nothing.
+# 2. Config (readable by the service) and SMTP credentials (root only), then edit both
+install -d -m 750 -o root -g jsg-adventskalender /etc/jsg-adventskalender
+install -m 640 -o root -g jsg-adventskalender config.example.toml /etc/jsg-adventskalender/config.toml
+install -m 600 -o root -g root .env.example /etc/jsg-adventskalender/smtp.env
+
+# 3. Dry run as the service user, then start the service
+cp deploy/jsg-adventskalender.service /etc/systemd/system/ && systemctl daemon-reload
 systemd-run --pty --wait --collect --property=User=jsg-adventskalender \
   --property=EnvironmentFile=/etc/jsg-adventskalender/smtp.env \
   --setenv=JSG_CONFIG=/etc/jsg-adventskalender/config.toml \
   --setenv=JSG_STATE_DIR=/var/lib/jsg-adventskalender \
   /opt/jsg-adventskalender/.venv/bin/jsg-adventskalender check
-
 systemctl enable --now jsg-adventskalender
-journalctl -u jsg-adventskalender -f
 ```
 
-Check times use the host's local time zone (`timedatectl set-timezone Europe/Berlin`).
-
-**Updating:** `git fetch --tags && git checkout <new-tag> && uv sync --no-dev --frozen --no-editable`, repeat the
-`chown`/`chmod` from step 1, then `systemctl restart jsg-adventskalender`. Config changes need no restart; they are
-picked up on the next check.
+**Updating:** in `/opt/jsg-adventskalender`, run `git fetch --tags && git checkout <new-tag>`, then repeat the
+`uv sync` and `chown`/`chmod` lines from step 1 and `systemctl restart jsg-adventskalender`.
 
 ## How it works
 
-### One check run
+At startup and at every check time, the service downloads each published day page it hasn't seen yet, caches the
+winner table in `<state_dir>/<year>.json`, and looks up all watched tickets in the cached tables. A published day
+never changes, so it is never downloaded again (about 24 requests per season), and a ticket that won is never
+checked again.
 
-The service checks once at startup and then at every time in `check_times`. Each run looks like this:
+| Mail            | To                     | When                                                       |
+| --------------- | ---------------------- | ---------------------------------------------------------- |
+| Win             | the ticket's `notify`  | a watched number appears in a winner table                 |
+| Recap           | every `notify` address | all 24 days are published                                  |
+| Season start    | `admin_email`          | first check in December (or a reminder to update `year`)   |
+| Problem         | `admin_email`          | fetch failed, page layout changed, invalid config, crash   |
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant L as Service loop
-    participant C as Checker
-    participant S as State file
-    participant W as jsg-nv.de
-    participant M as Mail
-
-    L->>C: run(today)
-    C->>S: load state of the current year
-    opt first run in December
-        C->>M: season mail to admin (watched tickets, or reminder to update the config)
-    end
-    loop every day from 1 to min(today, 24) that is not cached
-        C->>W: GET /{year}/{day}.html
-        alt 200 OK
-            W-->>C: day page
-            C->>C: parse winner table
-            C->>S: cache the day's prizes
-        else 404 and the day is today
-            W-->>C: not published yet, try again at the next check
-        else 404 for a past day, request failed after retries, or unexpected table
-            C->>M: problem report to admin (once per problem)
-        end
-    end
-    C->>C: build index of all winning numbers
-    loop every ticket that has not won yet
-        opt ticket number is in the index
-            C->>M: win mail to the ticket's recipients
-            C->>S: mark ticket as notified
-        end
-    end
-    opt all 24 days cached
-        C->>M: recap mail to every recipient (their tickets, all prizes)
-    end
-    C-->>L: done, sleep until the next check time
-```
-
-### Details
-
-- **Caching.** A published day never changes, so its parsed winner table is stored in
-  `<state_dir>/<year>.json` and never downloaded again. Once today's page is cached, a run makes no requests.
-- **Minimal rechecking.** All cached days are combined into one index of winning numbers, so checking a ticket is
-  a single lookup. A number can only win once, so tickets that already won are never checked again.
-- **Backfill for new tickets.** A ticket added mid-season is looked up in the same index on the next run, which
-  covers every day published so far without any extra requests.
-- **New year, new numbers.** URLs and state follow the current year automatically. `year` in the config marks which
-  year the listed tickets belong to. If it does not match the current December, you get a reminder and nothing is
-  checked, so last year's numbers never produce false wins.
-- **Reliability.** Requests that fail with a temporary error (network problem, HTTP 429 or 5xx) are retried after
-  10 s, 60 s, and 5 min; other errors are reported right away. A mail that cannot be sent is retried at the next
-  check. The config is reloaded before every run; an invalid config is reported and the previous one stays in use.
-- **Error mails.** Problems with a day (missing, unreachable, unexpected layout) are mailed once per day and year.
-  Crashed runs and invalid configs are mailed when they first occur and then at most once every 24 h while they
-  persist; once fixed, a recurrence is mailed right away. Mails never contain the config's values, so no secrets.
-- **Politeness.** Requests are sent one at a time, 2 s apart, with a descriptive User-Agent. The site's
-  "Gewinnabfrage" form endpoint is never used.
-
-### Mails
-
-| Mail              | Recipient              | When                                                                      |
-| ----------------- | ---------------------- | ------------------------------------------------------------------------- |
-| Win               | the ticket's `notify`  | a watched number appears in a winner table                                |
-| Season started    | `admin_email`          | first run in December, config is for the current year                     |
-| Update the config | `admin_email`          | first run in December, config is still for an earlier year                |
-| Recap             | every `notify` address | once all 24 days are published: their tickets' results, all prizes by day |
-| Problem           | `admin_email`          | fetch failed, unexpected page layout, day missing, invalid config, crash  |
-
-The texts live in [`src/jsg_adventskalender/templates/`](src/jsg_adventskalender/templates/) and use
-`$placeholder` syntax (Python's `string.Template`).
+Temporary network errors are retried, problems are mailed once instead of on every check, and mails never contain
+config values. Requests go out one at a time, 2 s apart, with a User-Agent that links to this repo.
+The mail texts are in [`templates/`](src/jsg_adventskalender/templates/).
 
 ## Development
 
 ```sh
-uv sync
-uv run prek install                                                 # pre-commit hooks: ty, ruff check, ruff format
-cp config.example.toml config.toml && cp .env.example .env          # then edit both
-uv run --env-file .env jsg-adventskalender check                    # always a dry run: print mails, don't send or save state
-uv run --env-file .env jsg-adventskalender check --date 2026-12-05  # pretend it's another day
+uv sync && uv run prek install   # dev dependencies and pre-commit hooks (ty, ruff)
 uv run pytest
 ```
 
-The program itself never reads `.env`: `uv run --env-file .env` loads it into the environment, just like
-systemd's `EnvironmentFile=` does in production. Leave it out for `pytest`, so tests don't see your credentials.
-
-| Module       | Purpose                                                    |
-| ------------ | ---------------------------------------------------------- |
-| `cli.py`     | `serve` (systemd) and `check` (single dry run) commands    |
-| `service.py` | check run and service loop                                 |
-| `scraper.py` | fetching and parsing the day pages                         |
-| `mail.py`    | rendering templates and sending mail                       |
-| `models.py`  | prizes and the per-year state file                         |
-| `config.py`  | settings from TOML and environment variables               |
-
-**Releases:** pushing a tag `vX.Y.Z` that points to a commit on `main` creates a GitHub release with notes
-generated from the merged pull requests. The package version is taken from the tag.
+The program never reads `.env` itself; `uv run --env-file .env` loads it, just like systemd's `EnvironmentFile=`.
+Pushing a tag `vX.Y.Z` on `main` creates a GitHub release; the package version comes from the tag.
 
 ## License
 
