@@ -1,0 +1,12 @@
+Subject: 🎁 JSG-Adventskalender $year: Abschlussbilanz
+
+Hallo $owners,
+
+der JSG-Adventskalender $year ist vorbei. $summary
+
+$tickets
+
+Insgesamt wurden $total Preise verlost:
+$prizes
+
+(Alle Angaben ohne Gewähr.)

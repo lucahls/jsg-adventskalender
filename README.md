@@ -140,6 +140,9 @@ sequenceDiagram
             C->>S: mark ticket as notified
         end
     end
+    opt all 24 days cached
+        C->>M: recap mail to every recipient (their tickets, all prizes)
+    end
     C-->>L: done, sleep until the next check time
 ```
 
@@ -165,12 +168,13 @@ sequenceDiagram
 
 ### Mails
 
-| Mail              | Recipient             | When                                                                     |
-| ----------------- | --------------------- | ------------------------------------------------------------------------ |
-| Win               | the ticket's `notify` | a watched number appears in a winner table                               |
-| Season started    | `admin_email`         | first run in December, config is for the current year                    |
-| Update the config | `admin_email`         | first run in December, config is still for an earlier year               |
-| Problem           | `admin_email`         | fetch failed, unexpected page layout, day missing, invalid config, crash |
+| Mail              | Recipient              | When                                                                      |
+| ----------------- | ---------------------- | ------------------------------------------------------------------------- |
+| Win               | the ticket's `notify`  | a watched number appears in a winner table                                |
+| Season started    | `admin_email`          | first run in December, config is for the current year                     |
+| Update the config | `admin_email`          | first run in December, config is still for an earlier year                |
+| Recap             | every `notify` address | once all 24 days are published: their tickets' results, all prizes by day |
+| Problem           | `admin_email`          | fetch failed, unexpected page layout, day missing, invalid config, crash  |
 
 The texts live in [`src/jsg_adventskalender/templates/`](src/jsg_adventskalender/templates/) and use
 `$placeholder` syntax (Python's `string.Template`).

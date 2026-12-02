@@ -5,8 +5,8 @@ from datetime import date, datetime, timedelta
 
 import httpx
 
-from jsg_adventskalender.config import Settings, SmtpSettings, describe_error
-from jsg_adventskalender.mail import Mailer, error_mail, season_mail, win_mail
+from jsg_adventskalender.config import Settings, SmtpSettings, Ticket, describe_error
+from jsg_adventskalender.mail import Mailer, error_mail, recap_mail, season_mail, win_mail
 from jsg_adventskalender.models import State
 from jsg_adventskalender.scraper import FetchError, ParseError, day_url, fetch, make_client, parse_day
 
@@ -86,6 +86,7 @@ class Checker:
 
         self.update_days()
         self.check_tickets()
+        self.send_recap()
 
     def update_days(self) -> None:
         """Fetch every published day that is not cached yet."""
@@ -149,6 +150,26 @@ class Checker:
                 log.exception("Could not send win mail for %d, retrying next run", ticket.number)
                 continue
             self.state.notified[ticket.number] = win.day
+            self.save()
+
+    def send_recap(self) -> None:
+        """Once all days are published, send every recipient a recap of the tickets they are subscribed to."""
+        if len(self.state.days) < LAST_DAY:
+            return
+        subscriptions: dict[str, list[Ticket]] = {}
+        for ticket in self.settings.tickets:
+            for address in ticket.notify:
+                subscriptions.setdefault(address, []).append(ticket)
+
+        for address, tickets in subscriptions.items():
+            if address in self.state.recap_sent:
+                continue
+            try:
+                self.mailer.send([address], *recap_mail(tickets, self.state))
+            except Exception:
+                log.exception("Could not send recap mail to %s, retrying next run", address)
+                continue
+            self.state.recap_sent.add(address)
             self.save()
 
 

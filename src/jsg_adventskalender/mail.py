@@ -1,13 +1,14 @@
 import logging
 import smtplib
 import ssl
+from collections import Counter
 from email.message import EmailMessage
 from email.utils import formataddr
 from importlib.resources import files
 from string import Template
 
 from jsg_adventskalender.config import Settings, SmtpSettings, Ticket
-from jsg_adventskalender.models import Prize, Win
+from jsg_adventskalender.models import Prize, State, Win
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +93,49 @@ def season_mail(settings: Settings, year: int) -> tuple[str, str]:
         return render("season_update_config", year=year, config_year=settings.year)
     tickets = "\n".join(f"  {t.number:>4}  {t.owner} -> {', '.join(t.notify)}" for t in settings.tickets)
     return render("season_started", year=year, tickets=tickets or "  (keine)")
+
+
+def recap_mail(tickets: list[Ticket], state: State) -> tuple[str, str]:
+    """Build the mail after the last day for one recipient: the result of their tickets and all prizes.
+
+    Args:
+        tickets: The tickets the recipient is subscribed to.
+        state: The year's state with all days.
+    """
+    winners = state.winners()
+    lines = []
+    for t in tickets:
+        win = winners.get(t.number)
+        if win is None:
+            result = "kein Gewinn"
+        else:
+            result = f"gewonnen am {win.day}. Dezember: {win.prize.prize} ({win.prize.sponsor})"
+        lines.append(f"  {t.number:>4}  {t.owner}: {result}")
+
+    won = sum(t.number in winners for t in tickets)
+    if len(tickets) == 1:
+        summary = "Dein Los hat gewonnen! 🎉" if won else "Leider hat dein Los diesmal nicht gewonnen."
+    elif won:
+        summary = f"{won} von {len(tickets)} Losen {'hat' if won == 1 else 'haben'} gewonnen! 🎉"
+    else:
+        summary = f"Leider hat diesmal keines der {len(tickets)} Lose gewonnen."
+
+    owners = list(dict.fromkeys(t.owner for t in tickets))
+    days = []
+    for day, prizes in sorted(state.days.items()):
+        counts = Counter((p.prize, p.sponsor) for p in prizes)
+        rows = "\n".join(f"  {n:>3}x  {prize} ({sponsor})" for (prize, sponsor), n in counts.items())
+        days.append(f"{day}. Dezember:\n{rows}")
+
+    return render(
+        "recap",
+        year=state.year,
+        owners=" und ".join(filter(None, [", ".join(owners[:-1]), owners[-1]])),
+        summary=summary,
+        tickets="\n".join(lines),
+        total=sum(len(prizes) for prizes in state.days.values()),
+        prizes="\n\n".join(days),
+    )
 
 
 def error_mail(error: str, details: str) -> tuple[str, str]:
