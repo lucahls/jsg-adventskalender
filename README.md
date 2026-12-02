@@ -38,8 +38,8 @@ dein Los 2564 hat beim JSG-Adventskalender am 5. Dezember gewonnen:
 Bitte zu den veröffentlichten Abholzeiten in der Schule abholen.
 
 Alle Gewinne des Tages:
-  2564  1 Gutschein 20,-€ (Bäckerei Beispiel)
-   817  1 Kinogutschein (Kino am Markt)
+    1x  1 Gutschein 20,-€ (Bäckerei Beispiel)
+    2x  1 Kinogutschein (Kino am Markt)
   ...
 
 Quelle: https://www.jsg-nv.de/foerderverein/adventskalender/2026/5.html

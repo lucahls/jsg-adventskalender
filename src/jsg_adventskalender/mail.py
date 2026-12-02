@@ -63,13 +63,19 @@ def render(name: str, **values: object) -> tuple[str, str]:
     return header.removeprefix("Subject: "), body
 
 
+def prize_summary(prizes: list[Prize]) -> str:
+    """List a day's prizes grouped by prize and sponsor with their count, without ticket numbers."""
+    counts = Counter((p.prize, p.sponsor) for p in prizes)
+    return "\n".join(f"  {n:>3}x  {prize} ({sponsor})" for (prize, sponsor), n in counts.items())
+
+
 def win_mail(ticket: Ticket, win: Win, all_prizes: list[Prize], url: str) -> tuple[str, str]:
     """Build the mail telling a ticket owner they won.
 
     Args:
         ticket: The winning ticket.
         win: The prize it won and the day it was drawn.
-        all_prizes: All prizes of that day, listed in the mail.
+        all_prizes: All prizes of that day, summarized in the mail.
         url: Link to the day's page.
     """
     return render(
@@ -79,7 +85,7 @@ def win_mail(ticket: Ticket, win: Win, all_prizes: list[Prize], url: str) -> tup
         day=win.day,
         prize=win.prize.prize,
         sponsor=win.prize.sponsor,
-        prizes="\n".join(f"  {p.number:>4}  {p.prize} ({p.sponsor})" for p in all_prizes),
+        prizes=prize_summary(all_prizes),
         url=url,
     )
 
@@ -121,11 +127,7 @@ def recap_mail(tickets: list[Ticket], state: State) -> tuple[str, str]:
         summary = f"Leider hat diesmal keines der {len(tickets)} Lose gewonnen."
 
     owners = list(dict.fromkeys(t.owner for t in tickets))
-    days = []
-    for day, prizes in sorted(state.days.items()):
-        counts = Counter((p.prize, p.sponsor) for p in prizes)
-        rows = "\n".join(f"  {n:>3}x  {prize} ({sponsor})" for (prize, sponsor), n in counts.items())
-        days.append(f"{day}. Dezember:\n{rows}")
+    days = [f"{day}. Dezember:\n{prize_summary(prizes)}" for day, prizes in sorted(state.days.items())]
 
     return render(
         "recap",
