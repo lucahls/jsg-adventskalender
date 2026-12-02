@@ -3,7 +3,7 @@
 year = 2026
 
 # Gets the yearly reminder and problem reports.
-admin_email = "admin@example.com"
+admin_email = "admin@mail.example"
 
 # Local times (host time zone) at which the service checks the website.
 check_times = ["12:00", "20:00"]
@@ -15,11 +15,11 @@ state_dir = "state"
 [[tickets]]
 number = 2564
 owner = "Max"
-notify = ["me@example.com"]
+notify = ["me@mail.example"]
 
 [[tickets]]
 number = 1610
 owner = "Oma"
-notify = ["oma@example.com", "me@example.com"]
+notify = ["oma@mail.example", "me@mail.example"]
 
 # SMTP credentials are best kept out of this file, see .env.example.

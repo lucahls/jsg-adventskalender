@@ -10,7 +10,7 @@ from jsg_adventskalender.models import Prize
 log = logging.getLogger(__name__)
 
 USER_AGENT = (
-    f"jsg-adventskalender-checker/{version('jsg-adventskalender')} (private, checks once or twice a day)"
+    f"jsg-adventskalender/{version('jsg-adventskalender')} (+https://github.com/lucahls/jsg-adventskalender)"
 )
 RETRY_DELAYS = (10, 60, 300)
 """Seconds to wait before each retry of a request that failed with a transient error."""
