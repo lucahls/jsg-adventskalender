@@ -1,0 +1,31 @@
+# Dependabot version updates: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+# Minor and patch updates are grouped into one PR per ecosystem; major updates get their own PR.
+version: 2
+updates:
+  # Python dependencies (pyproject.toml + uv.lock), including the dev dependency group.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    # Give fresh releases a few days before proposing them (yanked/broken releases get caught first).
+    cooldown:
+      default-days: 3
+    groups:
+      python:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: deps
+
+  # Actions in .github/workflows. They are pinned by commit SHA; Dependabot updates the SHA and the
+  # trailing "# vX.Y.Z" comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: ci
