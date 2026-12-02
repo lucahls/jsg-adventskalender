@@ -188,3 +188,58 @@ def test_failed_error_mail_is_retried(tmp_path: Path) -> None:
     reporter = ErrorReporter(mailer_factory=lambda smtp: FailingMailer())
     reporter.report(settings, "Kaputt", OSError("x"))
     assert reporter.last_sent == {}  # not recorded, so the next run tries again
+
+
+def test_recap_goes_once_to_every_recipient_with_their_tickets(tmp_path: Path) -> None:
+    tickets = [
+        Ticket(number=3090, owner="Max", notify=["max@example.com", "eltern@example.com"]),
+        Ticket(number=3091, owner="Oma", notify=["oma@example.com", "eltern@example.com"]),
+    ]
+    settings = make_settings(tmp_path, tickets)
+    site = Site(dict.fromkeys(range(1, 24), DAY1))
+    mailer = FakeMailer()
+
+    run(settings, site, date(2026, 12, 24), mailer)  # day 24 not published yet
+    assert not any("Abschlussbilanz" in subject for _, subject, _ in mailer.sent)
+
+    site.pages[24] = DAY1
+    run(settings, site, date(2026, 12, 25), mailer)
+    run(settings, site, date(2026, 12, 26), mailer)
+    recaps = {to[0]: body for to, subject, body in mailer.sent if "Abschlussbilanz" in subject}
+    assert len(recaps) == 3  # one each, no duplicates
+
+    assert "Hallo Max," in recaps["max@example.com"]
+    assert "Dein Los hat gewonnen" in recaps["max@example.com"]
+    assert "3091" not in recaps["max@example.com"]
+
+    assert "Leider hat dein Los diesmal nicht gewonnen" in recaps["oma@example.com"]
+    assert "3091  Oma: kein Gewinn" in recaps["oma@example.com"]
+
+    family = recaps["eltern@example.com"]
+    assert "Hallo Max und Oma," in family
+    assert "1 von 2 Losen hat gewonnen" in family
+    assert "3090  Max: gewonnen am " in family
+    assert "Insgesamt wurden 504 Preise verlost" in family
+    assert "1. Dezember:\n    1x  1 Powerbank (Allianz-Versicherung Marco Day)" in family
+    assert "   10x  1 Autowäsche (Autohaus Espey GmbH & Co. KG)" in family
+    assert "24. Dezember:" in family
+
+
+def test_failed_recap_is_retried_only_for_that_recipient(tmp_path: Path) -> None:
+    tickets = [
+        Ticket(number=1, owner="Max", notify=["max@example.com"]),
+        Ticket(number=2, owner="Oma", notify=["oma@example.com"]),
+    ]
+    settings = make_settings(tmp_path, tickets)
+    site = Site(dict.fromkeys(range(1, 25), DAY1))
+
+    class FlakyMailer(FakeMailer):
+        def send(self, to: list[str], subject: str, body: str) -> None:
+            if to == ["oma@example.com"]:
+                raise OSError("SMTP down")
+            super().send(to, subject, body)
+
+    run(settings, site, date(2026, 12, 24), FlakyMailer())
+    mailer = FakeMailer()
+    run(settings, site, date(2026, 12, 25), mailer)
+    assert [to for to, _, _ in mailer.sent] == [["oma@example.com"]]

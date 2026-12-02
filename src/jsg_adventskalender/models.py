@@ -30,6 +30,8 @@ class State(BaseModel):
     alerts_sent: set[str] = set()
     """Keys of problems the admin was already told about, so each is mailed only once."""
     season_mail_sent: bool = False
+    recap_sent: set[str] = set()
+    """Addresses that already got the recap after the last day."""
 
     def winners(self) -> dict[int, Win]:
         """Index of all winning numbers, so checking a ticket is a single lookup."""
