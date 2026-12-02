@@ -20,7 +20,7 @@ def test_check_is_always_a_dry_run(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_invalid_config_is_reported_without_secrets(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     config = tmp_path / "config.toml"
-    config.write_text('year = 2026\nadmin_email = "a@example.com"\n')
+    config.write_text('year = 2026\nadmin_email = "a@mail.example"\n')
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("JSG_CONFIG", str(config))
     monkeypatch.setenv("JSG_SMTP__HOST", "h")

@@ -17,7 +17,7 @@ def test_check_times_must_not_be_empty() -> None:
     with pytest.raises(ValidationError, match="check_times"):
         Settings(
             year=2026,
-            admin_email="admin@example.com",
+            admin_email="admin@mail.example",
             check_times=[],
             smtp=SmtpSettings(host="h", username="u", password="p", sender="s"),
         )

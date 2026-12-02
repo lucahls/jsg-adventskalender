@@ -60,7 +60,7 @@ def no_delays(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.usefixtures("no_delays")
 def test_fetch_retries_transient_errors() -> None:
     client, answered = fake_client([503, 429, 200])
-    assert fetch(client, "https://example.com/1.html") == "page"
+    assert fetch(client, "https://jsg.example/1.html") == "page"
     assert answered == [503, 429, 200]
 
 
@@ -68,7 +68,7 @@ def test_fetch_retries_transient_errors() -> None:
 def test_fetch_gives_up_after_all_retries() -> None:
     client, answered = fake_client([503, 503, 503])
     with pytest.raises(FetchError):
-        fetch(client, "https://example.com/1.html")
+        fetch(client, "https://jsg.example/1.html")
     assert len(answered) == 3
 
 
@@ -76,10 +76,10 @@ def test_fetch_gives_up_after_all_retries() -> None:
 def test_fetch_does_not_retry_client_errors() -> None:
     client, answered = fake_client([403])
     with pytest.raises(FetchError):
-        fetch(client, "https://example.com/1.html")
+        fetch(client, "https://jsg.example/1.html")
     assert answered == [403]
 
 
 def test_fetch_not_published() -> None:
     client, _ = fake_client([404])
-    assert fetch(client, "https://example.com/1.html") is None
+    assert fetch(client, "https://jsg.example/1.html") is None
