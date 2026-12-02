@@ -70,6 +70,8 @@ def test_win_is_notified_once_and_days_are_cached(tmp_path: Path) -> None:
     assert to == ["max@mail.example"]
     assert "3090" in subject
     assert "1 Powerbank" in body and "Averdunkshof" in body  # own prize and other prizes of the day
+    assert "10x  1 Autowäsche" in body  # prizes of the day are summarized
+    assert "1610" not in body  # without the other winning numbers
     assert mailer.sent[0][0] == ["admin@mail.example"]  # season start mail
     assert len(mailer.sent) == 2
 
